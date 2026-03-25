@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WQ101 Alpha Explorer</title>
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<style>
+  :root {
+    --bg: #0e1117; --surface: #1a1a2e; --border: #2a2a4a;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #6366f1;
+    --green: #22c55e; --red: #ef4444; --yellow: #f59e0b; --cyan: #06b6d4;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:var(--bg); color:var(--text); }
+
+  /* Layout */
+  .app { display:flex; min-height:100vh; }
+  .sidebar { width:280px; background:var(--surface); border-right:1px solid var(--border); padding:24px 20px; flex-shrink:0; overflow-y:auto; position:sticky; top:0; height:100vh; }
+  .main { flex:1; padding:32px 40px; max-width:1200px; overflow-y:auto; }
+
+  /* Sidebar */
+  .logo { font-size:20px; font-weight:700; margin-bottom:4px; }
+  .subtitle { color:var(--muted); font-size:13px; font-style:italic; margin-bottom:24px; }
+  .nav-item { display:block; width:100%; text-align:left; background:none; border:none; color:var(--muted); font-size:14px; padding:10px 14px; border-radius:8px; cursor:pointer; margin-bottom:4px; transition:all .15s; }
+  .nav-item:hover { background:rgba(99,102,241,.1); color:var(--text); }
+  .nav-item.active { background:rgba(99,102,241,.15); color:var(--accent); font-weight:600; }
+  .sidebar h3 { font-size:12px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); margin:24px 0 12px; }
+  .sidebar select, .sidebar input { width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:8px 12px; border-radius:8px; font-size:13px; margin-bottom:12px; }
+  .sidebar .footer { margin-top:auto; padding-top:24px; font-size:11px; color:var(--muted); line-height:1.5; }
+
+  /* Page titles */
+  h1 { font-size:32px; font-weight:700; margin-bottom:8px; }
+  h2 { font-size:22px; font-weight:600; margin:28px 0 16px; }
+  .page-sub { color:var(--muted); font-size:14px; margin-bottom:28px; }
+
+  /* Cards grid */
+  .card-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:16px; }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:18px; border-left:4px solid var(--accent); transition:transform .15s; }
+  .card:hover { transform:translateY(-2px); }
+  .card.cat-momentum { border-left-color:var(--green); }
+  .card.cat-mean-reversion { border-left-color:var(--yellow); }
+  .card .card-title { font-weight:600; font-size:15px; margin-bottom:4px; }
+  .card .card-cat { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; margin-bottom:8px; }
+  .card .card-desc { font-size:13px; color:var(--muted); line-height:1.5; margin-bottom:10px; }
+  .card .card-formula { font-family:'SF Mono',Monaco,monospace; font-size:11px; background:var(--bg); padding:8px 10px; border-radius:6px; overflow-x:auto; white-space:nowrap; color:var(--cyan); display:none; }
+  .card .toggle-formula { font-size:12px; color:var(--accent); cursor:pointer; background:none; border:none; }
+  .card .sharpe-badge { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:10px; margin-left:8px; }
+  .sharpe-good { background:rgba(34,197,94,.15); color:var(--green); }
+  .sharpe-mid { background:rgba(245,158,11,.15); color:var(--yellow); }
+  .sharpe-bad { background:rgba(239,68,68,.15); color:var(--red); }
+
+  /* Metrics row */
+  .metrics-row { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:24px; }
+  .metric-card { background:linear-gradient(135deg,var(--surface),#16213e); border:1px solid var(--border); border-radius:12px; padding:18px; text-align:center; }
+  .metric-value { font-size:26px; font-weight:700; }
+  .metric-label { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin-top:4px; }
+
+  /* Alpha detail */
+  .alpha-header { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:24px; margin-bottom:24px; }
+  .alpha-header .formula { font-family:'SF Mono',Monaco,monospace; font-size:12px; background:var(--bg); padding:10px 14px; border-radius:8px; color:var(--cyan); margin-top:12px; overflow-x:auto; }
+
+  /* Filters */
+  .filters { display:flex; gap:12px; margin-bottom:20px; align-items:center; }
+  .filters select, .filters input { background:var(--surface); border:1px solid var(--border); color:var(--text); padding:8px 14px; border-radius:8px; font-size:13px; }
+  .filters input { flex:1; max-width:300px; }
+
+  /* Compare */
+  .compare-select { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+  .compare-chip { display:inline-flex; align-items:center; gap:6px; background:var(--surface); border:1px solid var(--border); padding:6px 12px; border-radius:20px; font-size:13px; cursor:pointer; transition:all .15s; }
+  .compare-chip.selected { border-color:var(--accent); background:rgba(99,102,241,.15); }
+  .compare-chip:hover { border-color:var(--accent); }
+
+  /* Table */
+  table { width:100%; border-collapse:collapse; background:var(--surface); border-radius:12px; overflow:hidden; }
+  th { text-align:left; padding:12px 14px; font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); border-bottom:1px solid var(--border); background:rgba(0,0,0,.2); }
+  td { padding:10px 14px; font-size:13px; border-bottom:1px solid var(--border); }
+  tr:last-child td { border-bottom:none; }
+
+  /* Button */
+  .btn { background:var(--accent); color:white; border:none; padding:12px 28px; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer; transition:opacity .15s; width:100%; }
+  .btn:hover { opacity:.9; }
+  .btn:disabled { opacity:.5; cursor:default; }
+
+  /* Holdings */
+  .holdings-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  .holdings-col h3 { font-size:14px; margin-bottom:10px; }
+
+  /* Chart */
+  .chart-container { margin-bottom:24px; }
+
+  /* Responsive */
+  @media(max-width:900px) {
+    .sidebar { display:none; }
+    .main { padding:20px; }
+    .metrics-row { grid-template-columns:repeat(2,1fr); }
+    .card-grid { grid-template-columns:1fr; }
+    .holdings-grid { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="sidebar">
+    <div class="logo">📊 WQ101 Alpha Explorer</div>
+    <div class="subtitle">WorldQuant 101 Formulaic Alphas</div>
+    <button class="nav-item active" onclick="showPage('catalog')">📋 Catalog</button>
+    <button class="nav-item" onclick="showPage('single')">🔬 Single Alpha</button>
+    <button class="nav-item" onclick="showPage('compare')">⚔️ Compare Alphas</button>
+    <h3>Info</h3>
+    <div class="footer">
+      Based on <em>101 Formulaic Alphas</em> by Zura Kakushadze (2015). Educational use only — not financial advice. VWAP approximated as (H+L+C)/3. Backtested on S&P 100, 2020–2026.
+    </div>
+  </div>
+  <div class="main" id="main"></div>
+</div>
+
+<script>
+let DATA = null;
+let currentPage = 'catalog';
+
+async function loadData() {
+  const resp = await fetch('data.json');
+  DATA = await resp.json();
+  showPage('catalog');
+}
+
+function showPage(page) {
+  currentPage = page;
+  document.querySelectorAll('.nav-item').forEach((el, i) => {
+    el.classList.toggle('active', ['catalog','single','compare'][i] === page);
+  });
+  const main = document.getElementById('main');
+  if (page === 'catalog') renderCatalog(main);
+  else if (page === 'single') renderSingle(main);
+  else if (page === 'compare') renderCompare(main);
+}
+
+function sharpeBadge(metrics) {
+  if (!metrics) return '';
+  const s = parseFloat(metrics['Sharpe Ratio']);
+  const cls = s >= 0.5 ? 'sharpe-good' : s >= 0 ? 'sharpe-mid' : 'sharpe-bad';
+  return `<span class="sharpe-badge ${cls}">${s.toFixed(2)}</span>`;
+}
+
+function catClass(cat) {
+  return 'cat-' + cat.replace(/\s+/g, '-');
+}
+
+// ── Catalog ───────────────────────────────────────────────
+function renderCatalog(el) {
+  const cats = [...new Set(DATA.catalog.map(a => a.category))].sort();
+  el.innerHTML = `
+    <h1>Alpha Catalog</h1>
+    <p class="page-sub">${DATA.catalog.length} alphas — based on WorldQuant '101 Formulaic Alphas' (2015)</p>
+    <div class="filters">
+      <select id="catFilter" onchange="filterCatalog()">
+        <option value="">All Categories</option>
+        ${cats.map(c => `<option value="${c}">${c}</option>`).join('')}
+      </select>
+      <input id="searchFilter" placeholder="Search alphas..." oninput="filterCatalog()">
+    </div>
+    <div class="card-grid" id="catalogGrid"></div>
+  `;
+  filterCatalog();
+}
+
+function filterCatalog() {
+  const cat = document.getElementById('catFilter').value;
+  const q = document.getElementById('searchFilter').value.toLowerCase();
+  const grid = document.getElementById('catalogGrid');
+
+  const filtered = DATA.catalog.filter(a => {
+    if (cat && a.category !== cat) return false;
+    if (q && !a.name.toLowerCase().includes(q) && !a.description.toLowerCase().includes(q) && !a.formula.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  grid.innerHTML = filtered.map(a => {
+    const r = DATA.results[String(a.num)];
+    return `
+      <div class="card ${catClass(a.category)}" onclick="viewAlpha(${a.num})" style="cursor:pointer">
+        <div class="card-title">Alpha #${a.num} — ${a.name} ${r ? sharpeBadge(r.metrics) : ''}</div>
+        <div class="card-cat">🏷️ ${a.category}</div>
+        <div class="card-desc">${a.description}</div>
+        <button class="toggle-formula" onclick="event.stopPropagation();this.nextElementSibling.style.display=this.nextElementSibling.style.display==='block'?'none':'block'">▸ Formula</button>
+        <div class="card-formula">${a.formula}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function viewAlpha(num) {
+  selectedAlpha = num;
+  showPage('single');
+}
+
+// ── Single Alpha ──────────────────────────────────────────
+let selectedAlpha = 1;
+
+function renderSingle(el) {
+  const options = DATA.catalog.map(a =>
+    `<option value="${a.num}" ${a.num === selectedAlpha ? 'selected' : ''}>Alpha #${a.num} — ${a.name}</option>`
+  ).join('');
+
+  el.innerHTML = `
+    <h1>Single Alpha Backtest</h1>
+    <select id="alphaSelect" onchange="selectedAlpha=+this.value;renderSingle(document.getElementById('main'))" style="width:100%;background:var(--surface);border:1px solid var(--border);color:var(--text);padding:12px;border-radius:8px;font-size:14px;margin-bottom:24px">
+      ${options}
+    </select>
+    <div id="singleContent"></div>
+  `;
+
+  const a = DATA.catalog.find(x => x.num === selectedAlpha);
+  const r = DATA.results[String(selectedAlpha)];
+  const content = document.getElementById('singleContent');
+
+  if (!a) { content.innerHTML = '<p>Alpha not found.</p>'; return; }
+
+  content.innerHTML = `
+    <div class="alpha-header">
+      <h2 style="margin:0">Alpha #${a.num} — ${a.name} ${r ? sharpeBadge(r.metrics) : ''}</h2>
+      <p style="color:var(--muted);margin-top:8px">${a.description}</p>
+      <div class="formula">${a.formula}</div>
+    </div>
+    ${r ? renderResults(r, a) : '<p style="color:var(--red)">Not enough data to backtest this alpha.</p>'}
+  `;
+
+  if (r) {
+    plotEquityDrawdown('equityChart', r, `Alpha #${a.num} — ${a.name}`);
+    plotMonthlyHeatmap('monthlyChart', r);
+    plotReturnDist('distChart', r);
+  }
+}
+
+function renderResults(r, a) {
+  const m = r.metrics;
+  const keyMetrics = [
+    { label: 'Sharpe Ratio', value: m['Sharpe Ratio'], color: 'var(--accent)' },
+    { label: 'Annual Return', value: m['Annual Return'], color: 'var(--green)' },
+    { label: 'Max Drawdown', value: m['Max Drawdown'], color: 'var(--red)' },
+    { label: 'Win Rate', value: m['Win Rate'], color: 'var(--yellow)' },
+  ];
+
+  const otherMetrics = Object.entries(m).filter(([k]) => !['Sharpe Ratio','Annual Return','Max Drawdown','Win Rate'].includes(k));
+
+  return `
+    <div class="metrics-row">
+      ${keyMetrics.map(km => `
+        <div class="metric-card">
+          <div class="metric-value" style="color:${km.color}">${km.value}</div>
+          <div class="metric-label">${km.label}</div>
+        </div>
+      `).join('')}
+    </div>
+    <div class="metrics-row">
+      ${otherMetrics.map(([k,v]) => `
+        <div class="metric-card">
+          <div class="metric-value" style="font-size:20px">${v}</div>
+          <div class="metric-label">${k}</div>
+        </div>
+      `).join('')}
+    </div>
+    <div class="chart-container" id="equityChart"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+      <div class="chart-container" id="monthlyChart"></div>
+      <div class="chart-container" id="distChart"></div>
+    </div>
+    <h2>Current Holdings</h2>
+    <div class="holdings-grid">
+      <div class="holdings-col">
+        <h3 style="color:var(--green)">🟢 Long (Top Decile)</h3>
+        <table><tr><th>Ticker</th><th>Rank Score</th></tr>
+          ${Object.entries(r.top_holdings).map(([t,s]) => `<tr><td>${t}</td><td>${s}</td></tr>`).join('')}
+        </table>
+      </div>
+      <div class="holdings-col">
+        <h3 style="color:var(--red)">🔴 Short (Bottom Decile)</h3>
+        <table><tr><th>Ticker</th><th>Rank Score</th></tr>
+          ${Object.entries(r.bottom_holdings).map(([t,s]) => `<tr><td>${t}</td><td>${s}</td></tr>`).join('')}
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+// ── Compare ───────────────────────────────────────────────
+let compareSelected = new Set([1, 2, 3]);
+
+function renderCompare(el) {
+  const available = DATA.catalog.filter(a => DATA.results[String(a.num)]);
+
+  el.innerHTML = `
+    <h1>Compare Alphas</h1>
+    <p class="page-sub">Select 2-6 alphas to compare (click to toggle)</p>
+    <div class="compare-select" id="compareChips">
+      ${available.map(a => `
+        <div class="compare-chip ${compareSelected.has(a.num)?'selected':''}" onclick="toggleCompare(${a.num})">
+          #${a.num}
+        </div>
+      `).join('')}
+    </div>
+    <button class="btn" onclick="runCompare()" ${compareSelected.size<2?'disabled':''}>
+      🚀 Compare (${compareSelected.size} selected)
+    </button>
+    <div id="compareResults" style="margin-top:24px"></div>
+  `;
+}
+
+function toggleCompare(num) {
+  if (compareSelected.has(num)) compareSelected.delete(num);
+  else if (compareSelected.size < 6) compareSelected.add(num);
+  renderCompare(document.getElementById('main'));
+}
+
+function runCompare() {
+  const results = {};
+  compareSelected.forEach(n => {
+    const r = DATA.results[String(n)];
+    if (r) results[n] = r;
+  });
+
+  const container = document.getElementById('compareResults');
+  if (Object.keys(results).length < 2) {
+    container.innerHTML = '<p>Select at least 2 alphas with results.</p>';
+    return;
+  }
+
+  // Equity curves overlay
+  const colors = ['#6366f1','#22c55e','#f59e0b','#ef4444','#ec4899','#06b6d4'];
+  const traces = [];
+  let i = 0;
+  for (const [n, r] of Object.entries(results)) {
+    traces.push({
+      x: r.equity.dates, y: r.equity.values,
+      name: `Alpha #${n}`, type: 'scatter', mode: 'lines',
+      line: { color: colors[i % colors.length], width: 2 },
+    });
+    i++;
+  }
+  traces.push({
+    x: Object.values(results)[0].equity.dates,
+    y: Object.values(results)[0].equity.dates.map(() => 1),
+    name: '$1 Baseline', type: 'scatter', mode: 'lines',
+    line: { color: '#94a3b8', width: 1, dash: 'dash' },
+  });
+
+  container.innerHTML = `
+    <div id="compareChart" class="chart-container"></div>
+    <h2>Metrics Comparison</h2>
+    <div style="overflow-x:auto">
+      <table>
+        <tr>
+          <th>Alpha</th>
+          ${Object.keys(Object.values(results)[0].metrics).map(k => `<th>${k}</th>`).join('')}
+        </tr>
+        ${Object.entries(results).map(([n, r]) => `
+          <tr>
+            <td><strong>Alpha #${n}</strong></td>
+            ${Object.values(r.metrics).map(v => `<td>${v}</td>`).join('')}
+          </tr>
+        `).join('')}
+      </table>
+    </div>
+  `;
+
+  Plotly.newPlot('compareChart', traces, {
+    title: 'Equity Curves Comparison',
+    yaxis: { title: 'Portfolio Value ($)' },
+    template: 'plotly_dark',
+    paper_bgcolor: '#0e1117', plot_bgcolor: '#0e1117',
+    height: 500,
+    legend: { orientation: 'h', y: 1.12 },
+    margin: { l: 60, r: 20, t: 50, b: 40 },
+  }, { responsive: true });
+}
+
+// ── Charts ────────────────────────────────────────────────
+function plotEquityDrawdown(divId, r, title) {
+  const traces = [
+    {
+      x: r.equity.dates, y: r.equity.values,
+      name: 'Portfolio', type: 'scatter', mode: 'lines',
+      line: { color: '#6366f1', width: 2 },
+      fill: 'tozeroy', fillcolor: 'rgba(99,102,241,0.1)',
+    },
+    {
+      x: r.equity.dates, y: r.equity.dates.map(() => 1),
+      name: '$1 Baseline', type: 'scatter', mode: 'lines',
+      line: { color: '#94a3b8', width: 1, dash: 'dash' },
+    },
+  ];
+
+  const layout = {
+    title: title,
+    yaxis: { title: 'Portfolio Value ($)' },
+    template: 'plotly_dark',
+    paper_bgcolor: '#0e1117', plot_bgcolor: '#0e1117',
+    height: 400,
+    legend: { orientation: 'h', y: 1.12 },
+    margin: { l: 60, r: 20, t: 50, b: 40 },
+  };
+
+  Plotly.newPlot(divId, traces, layout, { responsive: true });
+}
+
+function plotMonthlyHeatmap(divId, r) {
+  if (!r.monthly || r.monthly.dates.length === 0) return;
+
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const yearMap = {};
+  r.monthly.dates.forEach((d, i) => {
+    const [y, m] = d.split('-');
+    if (!yearMap[y]) yearMap[y] = new Array(12).fill(null);
+    yearMap[y][parseInt(m) - 1] = r.monthly.values[i] * 100;
+  });
+
+  const years = Object.keys(yearMap).sort();
+  const z = years.map(y => yearMap[y]);
+  const text = z.map(row => row.map(v => v !== null ? v.toFixed(1) + '%' : ''));
+
+  Plotly.newPlot(divId, [{
+    z, x: months, y: years, type: 'heatmap',
+    text, texttemplate: '%{text}', textfont: { size: 10 },
+    colorscale: [[0,'#ef4444'],[0.5,'#1a1a2e'],[1,'#22c55e']],
+    zmid: 0, showscale: false,
+  }], {
+    title: 'Monthly Returns (%)',
+    template: 'plotly_dark',
+    paper_bgcolor: '#0e1117', plot_bgcolor: '#0e1117',
+    height: Math.max(200, years.length * 50 + 80),
+    margin: { l: 50, r: 20, t: 40, b: 30 },
+  }, { responsive: true });
+}
+
+function plotReturnDist(divId, r) {
+  // Approximate daily returns from equity curve
+  const vals = r.equity.values;
+  const rets = [];
+  for (let i = 1; i < vals.length; i++) {
+    rets.push((vals[i] / vals[i-1] - 1) * 100);
+  }
+
+  Plotly.newPlot(divId, [{
+    x: rets, type: 'histogram', nbinsx: 50,
+    marker: { color: '#6366f1', opacity: 0.8 },
+  }], {
+    title: 'Return Distribution',
+    xaxis: { title: 'Daily Return (%)' },
+    yaxis: { title: 'Frequency' },
+    template: 'plotly_dark',
+    paper_bgcolor: '#0e1117', plot_bgcolor: '#0e1117',
+    height: 300,
+    margin: { l: 50, r: 20, t: 40, b: 40 },
+  }, { responsive: true });
+}
+
+// ── Init ──────────────────────────────────────────────────
+loadData();
+</script>
+</body>
+</html>
